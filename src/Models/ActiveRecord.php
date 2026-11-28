@@ -1314,10 +1314,19 @@ abstract class ActiveRecord
                 $joined_obj = new $joined_classname();
                 $query = 'SELECT COUNT(*) FROM `{1}`';
                 $query .= $is_maybe_join ? ' LEFT OUTER JOIN ' : ' JOIN ';
+                $prepare_join_columns = array_merge(
+                    $prepare_join_columns,
+                    $joined_obj->get_column_names_for_query(true)
+                );
+                $prepare_join_args = array_merge($prepare_join_args, [
+                    $joined_obj->get_table_name(), // 4
+                    $joined_obj->get_primary_key_name(), // 5
+                    $joined_obj->get_foreign_key_name() // 6,
+                ]);
                 if ($joined_obj->has_column($this->get_foreign_key_name())) {
-                    $query .= '`{4}` ON `{1}`.`{2}` = `{4}`.`{3}`';
+                    $query .= sprintf('`{%d}` ON `{1}`.`{2}` = `{%d}`.`{3}`', 5 + $i, 5 + $i);
                 } elseif ($this->has_column($joined_obj->get_foreign_key_name())) {
-                    $query .= '`{4}` ON `{1}`.`{6}` = `{4}`.`{5}`';
+                    $query .= sprintf('`{%d}` ON `{1}`.`{%d}` = `{%d}`.`{%d}`', 5 + $i, 7 + $i, 5 + $i, 6 + $i);
                 } else {
                     throw new MissingForeignKeyException(
                         sprintf(
@@ -1331,6 +1340,7 @@ abstract class ActiveRecord
                         )
                     );
                 }
+                $i += 3;
             }
             $query .= " WHERE ({$params[self::PARAM_WHERE_CLAUSE]})";
             $conn->prepare(
@@ -1338,13 +1348,8 @@ abstract class ActiveRecord
                 $this->get_table_name(), // 1
                 $this->get_primary_key_name(), // 2
                 $this->get_foreign_key_name(), // 3
-                $joined_obj->get_table_name(), // 4
-                $joined_obj->get_primary_key_name(), // 5
-                $joined_obj->get_foreign_key_name(), // 6,
-                implode(
-                    ',',
-                    array_merge($this->get_column_names_for_query(true), $joined_obj->get_column_names_for_query(true))
-                ) // 7
+                implode(', ', $prepare_join_columns),
+                ...$prepare_join_args
             );
         } else {
             $conn->prepare(
