@@ -1309,10 +1309,10 @@ abstract class ActiveRecord
             }
             $prepare_join_args = [];
             $prepare_join_columns = $this->get_column_names_for_query(true);
+            $query = 'SELECT COUNT(*) FROM `{1}`';
             $i = 0;
             foreach ($joined_param as $joined_classname) {
                 $joined_obj = new $joined_classname();
-                $query = 'SELECT COUNT(*) FROM `{1}`';
                 $query .= $is_maybe_join ? ' LEFT OUTER JOIN ' : ' JOIN ';
                 $prepare_join_columns = array_merge(
                     $prepare_join_columns,
