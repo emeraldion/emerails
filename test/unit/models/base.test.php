@@ -17,6 +17,7 @@ require_once __DIR__ . '/../base_test.php';
 use Emeraldion\EmeRails\Config;
 use Emeraldion\EmeRails\Db;
 use Emeraldion\EmeRails\Exceptions\DuplicateEntryException;
+use Emeraldion\EmeRails\Exceptions\ParameterException;
 use Emeraldion\EmeRails\Models\ActiveRecord;
 
 error_reporting(E_ALL & ~E_USER_DEPRECATED);
@@ -532,6 +533,18 @@ class ActiveRecordTest extends UnitTestBase
         }
     }
 
+    public function test_find_all_with_join_maybe_join()
+    {
+        $widget_factory = new TestWidget();
+        $this->expectException(ParameterException::class);
+        $this->expectExceptionMessage('Only one of `join` and `join?` params is allowed.');
+
+        $widgets = $widget_factory->find_all([
+            'join' => TestModel::class,
+            'join?' => TestModel::class
+        ]);
+    }
+
     public function test_find_all_with_join_missing_fk()
     {
         $widget_factory = new TestWidget();
@@ -606,6 +619,18 @@ class ActiveRecordTest extends UnitTestBase
         ]);
         $this->assertNotNull($widget);
         $this->assertNotNull($widget->test_model);
+    }
+
+    public function test_find_one_with_join_maybe_join()
+    {
+        $widget_factory = new TestWidget();
+        $this->expectException(ParameterException::class);
+        $this->expectExceptionMessage('Only one of `join` and `join?` params is allowed.');
+
+        $widget = $widget_factory->find_one([
+            'join' => TestModel::class,
+            'join?' => TestModel::class
+        ]);
     }
 
     public function test_find_one_with_join_reverse()

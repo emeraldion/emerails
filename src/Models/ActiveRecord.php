@@ -18,6 +18,7 @@ use Emeraldion\EmeRails\Db;
 use Emeraldion\EmeRails\Exceptions\BadCastException;
 use Emeraldion\EmeRails\Exceptions\FieldValidationException;
 use Emeraldion\EmeRails\Exceptions\MissingForeignKeyException;
+use Emeraldion\EmeRails\Exceptions\ParameterException;
 use Emeraldion\EmeRails\Exceptions\RelationshipCardinalityException;
 use Emeraldion\EmeRails\Exceptions\UnfulfilledJoinException;
 use Emeraldion\EmeRails\Models\Relationship;
@@ -601,6 +602,11 @@ abstract class ActiveRecord
         $query = 'SELECT `{2}`.*, {12} {14} {13} FROM `{1}` JOIN `{2}` ON `{1}`.`{3}` = `{2}`.`{4}`';
         $is_join = !empty($params[self::PARAM_JOIN]);
         $is_maybe_join = !empty($params[self::PARAM_MAYBE_JOIN]);
+        if ($is_join && $is_maybe_join) {
+            throw new ParameterException(
+                sprintf('[%s::%s] Only one of `join` and `join?` params is allowed.', get_class($this), __FUNCTION__)
+            );
+        }
         $has_join = $is_join || $is_maybe_join;
         if ($has_join) {
             $joined_classname = $is_maybe_join ? $params[self::PARAM_MAYBE_JOIN] : $params[self::PARAM_JOIN];
@@ -852,6 +858,11 @@ abstract class ActiveRecord
         $query = 'SELECT COUNT(*) FROM `{1}` JOIN `{2}` ON `{1}`.`{3}` = `{2}`.`{4}`';
         $is_join = !empty($params[self::PARAM_JOIN]);
         $is_maybe_join = !empty($params[self::PARAM_MAYBE_JOIN]);
+        if ($is_join && $is_maybe_join) {
+            throw new ParameterException(
+                sprintf('[%s::%s] Only one of `join` and `join?` params is allowed.', get_class($this), __FUNCTION__)
+            );
+        }
         $has_join = $is_join || $is_maybe_join;
         if ($has_join) {
             $joined_classname = $is_maybe_join ? $params[self::PARAM_MAYBE_JOIN] : $params[self::PARAM_JOIN];
@@ -1030,6 +1041,11 @@ abstract class ActiveRecord
 
         $is_join = !empty($params[self::PARAM_JOIN]);
         $is_maybe_join = !empty($params[self::PARAM_MAYBE_JOIN]);
+        if ($is_join && $is_maybe_join) {
+            throw new ParameterException(
+                sprintf('[%s::%s] Only one of `join` and `join?` params is allowed.', get_class($this), __FUNCTION__)
+            );
+        }
         $has_join = $is_join || $is_maybe_join;
         if ($has_join) {
             $joined_classname = $is_maybe_join ? $params[self::PARAM_MAYBE_JOIN] : $params[self::PARAM_JOIN];
@@ -1233,6 +1249,11 @@ abstract class ActiveRecord
         }
         $is_join = !empty($params[self::PARAM_JOIN]);
         $is_maybe_join = !empty($params[self::PARAM_MAYBE_JOIN]);
+        if ($is_join && $is_maybe_join) {
+            throw new ParameterException(
+                sprintf('[%s::%s] Only one of `join` and `join?` params is allowed.', get_class($this), __FUNCTION__)
+            );
+        }
         $has_join = $is_join || $is_maybe_join;
         if ($has_join) {
             $joined_classname = $is_maybe_join ? $params[self::PARAM_MAYBE_JOIN] : $params[self::PARAM_JOIN];
