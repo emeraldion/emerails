@@ -16,6 +16,7 @@ require_once __DIR__ . '/base.php';
 
 use splitbrain\phpcli\Options;
 
+use Emeraldion\EmeRails\Db;
 use Emeraldion\EmeRails\Helpers\ANSIColorWriter;
 
 class EmerailsGenerate extends ScriptCommand

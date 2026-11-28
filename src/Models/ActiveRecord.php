@@ -599,7 +599,7 @@ abstract class ActiveRecord
         $r = Relationship::many_to_many(get_called_class(), $peerclass);
         $relation_table = $r->get_table_name();
 
-        $query = 'SELECT `{2}`.*, {12} {14} {13} FROM `{1}` JOIN `{2}` ON `{1}`.`{3}` = `{2}`.`{4}`';
+        $query = 'SELECT `{2}`.*, {9} FROM `{1}` JOIN `{2}` ON `{1}`.`{3}` = `{2}`.`{4}`';
         $is_join = !empty($params[self::PARAM_JOIN]);
         $is_maybe_join = !empty($params[self::PARAM_MAYBE_JOIN]);
         if ($is_join && $is_maybe_join) {
@@ -608,25 +608,44 @@ abstract class ActiveRecord
             );
         }
         $has_join = $is_join || $is_maybe_join;
+        $prepare_join_args = [];
+        $prepare_join_columns = $peer->get_column_names_for_query(true);
         if ($has_join) {
-            $joined_classname = $is_maybe_join ? $params[self::PARAM_MAYBE_JOIN] : $params[self::PARAM_JOIN];
-            $joined_obj = new $joined_classname();
-            $unqualified_joined_classname = get_unqualified_class($joined_obj);
-            $query .= $is_maybe_join ? ' LEFT OUTER JOIN ' : ' JOIN ';
-
-            if ($joined_obj->has_column($peer_fkey)) {
-                $query .= '`{9}` ON `{2}`.`{4}` = `{9}`.`{3}`';
-            } elseif ($peer->has_column($joined_obj->get_foreign_key_name())) {
-                $query .= '`{9}` ON `{2}`.`{11}` = `{9}`.`{10}`';
+            $joined_param = $is_maybe_join ? $params[self::PARAM_MAYBE_JOIN] : $params[self::PARAM_JOIN];
+            if (!is_array($joined_param)) {
+                $joined_param = [$joined_param];
+            }
+            $i = 0;
+            foreach ($joined_param as $joined_classname) {
+                $joined_obj = new $joined_classname();
+                $unqualified_joined_classname = \get_unqualified_class($joined_obj);
+                $query .= $is_maybe_join ? ' LEFT OUTER JOIN ' : ' JOIN ';
+                $prepare_join_args = array_merge($prepare_join_args, [
+                    $joined_obj->get_table_name(), // 5
+                    $joined_obj->get_primary_key_name(), // 6
+                    $joined_obj->get_foreign_key_name() // 7
+                ]);
+                $prepare_join_columns = array_merge(
+                    $prepare_join_columns,
+                    $joined_obj->get_column_names_for_query(true)
+                );
+                if ($joined_obj->has_column($peer_fkey)) {
+                    $query .= sprintf('`{%d}` ON `{2}`.`{4}` = `{%d}`.`{3}`', 10 + $i, 10 + $i);
+                } elseif ($peer->has_column($joined_obj->get_foreign_key_name())) {
+                    $query .= sprintf('`{%d}` ON `{2}`.`{%d}` = `{%d}`.`{%d}`', 10 + $i, 12 + $i, 10 + $i, 11 + $i);
+                }
+                $i += 3;
             }
         }
+        // These must be at the end of the list
+        $prepare_join_columns = array_merge($prepare_join_columns, $r->get_column_names_for_query(true));
 
         $query .=
             " WHERE (`{1}`.`{5}` = '{6}'" .
             (array_key_exists(self::PARAM_WHERE_CLAUSE, $params) ? ' AND ' . $params[self::PARAM_WHERE_CLAUSE] : '') .
             ') ' .
             'ORDER BY ' .
-            ($params[self::PARAM_ORDER_BY] ?? '`{5}` ASC') .
+            ($params[self::PARAM_ORDER_BY] ?? '`{1}`.`{5}` ASC') .
             ' LIMIT {7}, {8}';
 
         $conn->prepare(
@@ -639,12 +658,8 @@ abstract class ActiveRecord
             $this->values[$pkey], // 6
             $params[self::PARAM_START] ?? 0, // 7
             $params[self::PARAM_LIMIT] ?? 9999, // 8
-            $has_join ? $joined_obj->get_table_name() : null, // 9
-            $has_join ? $joined_obj->get_primary_key_name() : null, // 10
-            $has_join ? $joined_obj->get_foreign_key_name() : null, // 11
-            implode(',', $peer->get_column_names_for_query(true)), // 12
-            ',' . implode(',', $r->get_column_names_for_query(true)), // 13
-            $has_join ? ',' . implode(',', $joined_obj->get_column_names_for_query(true)) : '' // 14
+            implode(', ', $prepare_join_columns), // 9
+            ...$prepare_join_args
         );
         $conn->exec();
 
@@ -680,22 +695,26 @@ abstract class ActiveRecord
                 ];
 
                 if ($has_join) {
-                    if (!is_null_array($joined_values = $joined_obj->demux_column_names($row))) {
-                        $joined_obj = new $joined_classname($joined_values);
-                        $peer->values[camel_case_to_joined_lower($unqualified_joined_classname)] = $joined_obj;
-                        $joined_obj->values[camel_case_to_joined_lower($unqualified_peerclass)] = $peer;
-                    } else {
-                        if ($is_join) {
-                            throw new UnfulfilledJoinException(
-                                sprintf(
-                                    '[%s::%s] Failed to fulfil a required join with table `%s`.',
-                                    get_class($this),
-                                    __FUNCTION__,
-                                    $joined_obj->get_table_name()
-                                )
-                            );
+                    foreach ($joined_param as $joined_classname) {
+                        $joined_obj = new $joined_classname();
+                        $unqualified_joined_classname = \get_unqualified_class($joined_obj);
+                        if (!is_null_array($joined_values = $joined_obj->demux_column_names($row))) {
+                            $joined_obj = new $joined_classname($joined_values);
+                            $peer->values[camel_case_to_joined_lower($unqualified_joined_classname)] = $joined_obj;
+                            $joined_obj->values[camel_case_to_joined_lower($unqualified_peerclass)] = $peer;
+                        } else {
+                            if ($is_join) {
+                                throw new UnfulfilledJoinException(
+                                    sprintf(
+                                        '[%s::%s] Failed to fulfil a required join with table `%s`.',
+                                        get_class($this),
+                                        __FUNCTION__,
+                                        $joined_obj->get_table_name()
+                                    )
+                                );
+                            }
+                            $peer->values[camel_case_to_joined_lower($unqualified_joined_classname)] = null;
                         }
-                        $peer->values[camel_case_to_joined_lower($unqualified_joined_classname)] = null;
                     }
                 }
 
@@ -864,15 +883,28 @@ abstract class ActiveRecord
             );
         }
         $has_join = $is_join || $is_maybe_join;
+        $prepare_join_args = [];
         if ($has_join) {
-            $joined_classname = $is_maybe_join ? $params[self::PARAM_MAYBE_JOIN] : $params[self::PARAM_JOIN];
-            $joined_obj = new $joined_classname();
-            $query .= $is_maybe_join ? ' LEFT OUTER JOIN ' : ' JOIN ';
+            $joined_param = $is_maybe_join ? $params[self::PARAM_MAYBE_JOIN] : $params[self::PARAM_JOIN];
+            if (!is_array($joined_param)) {
+                $joined_param = [$joined_param];
+            }
+            $i = 0;
+            foreach ($joined_param as $joined_classname) {
+                $joined_obj = new $joined_classname();
+                $query .= $is_maybe_join ? ' LEFT OUTER JOIN ' : ' JOIN ';
 
-            if ($joined_obj->has_column($peer_fkey)) {
-                $query .= '`{9}` ON `{2}`.`{4}` = `{9}`.`{3}`';
-            } elseif ($peer->has_column($joined_obj->get_foreign_key_name())) {
-                $query .= '`{9}` ON `{2}`.`{11}` = `{9}`.`{10}`';
+                if ($joined_obj->has_column($peer_fkey)) {
+                    $query .= sprintf('`{%d}` ON `{2}`.`{4}` = `{%d}`.`{3}`', 9 + $i, 9 + $i);
+                } elseif ($peer->has_column($joined_obj->get_foreign_key_name())) {
+                    $query .= sprintf('`{%d}` ON `{2}`.`{%d}` = `{%d}`.`{%d}`', 9 + $i, 11 + $i, 9 + $i, 10 + $i);
+                }
+                $prepare_join_args = array_merge($prepare_join_args, [
+                    $joined_obj->get_table_name(),
+                    $joined_obj->get_primary_key_name(),
+                    $joined_obj->get_foreign_key_name()
+                ]);
+                $i += 3;
             }
         }
 
@@ -892,9 +924,7 @@ abstract class ActiveRecord
             // Leaving 7, 8 as gap for symmetry and interoperability with has_and_belongs_to_many
             null, // 7
             null, // 8
-            $has_join ? $joined_obj->get_table_name() : null, // 9
-            $has_join ? $joined_obj->get_primary_key_name() : null, // 10
-            $has_join ? $joined_obj->get_foreign_key_name() : null // 11
+            ...$prepare_join_args
         );
         $conn->exec();
 
@@ -1048,31 +1078,49 @@ abstract class ActiveRecord
         }
         $has_join = $is_join || $is_maybe_join;
         if ($has_join) {
-            $joined_classname = $is_maybe_join ? $params[self::PARAM_MAYBE_JOIN] : $params[self::PARAM_JOIN];
-            $joined_obj = new $joined_classname();
-            $unqualified_joined_classname = get_unqualified_class($joined_obj);
-            $query = 'SELECT {7} FROM `{1}`';
-            $query .= $is_maybe_join ? ' LEFT OUTER JOIN ' : ' JOIN ';
-            if (
-                $joined_obj->has_column($this->get_foreign_key_name()) &&
-                // Edge case: this model's foreign key name is the joined object's primary key
-                $this->get_foreign_key_name() != $joined_obj->get_primary_key_name()
-            ) {
-                $query .= '`{4}` ON `{1}`.`{2}` = `{4}`.`{3}`';
-            } elseif ($this->has_column($joined_obj->get_foreign_key_name())) {
-                $query .= '`{4}` ON `{1}`.`{6}` = `{4}`.`{5}`';
-            } else {
-                throw new MissingForeignKeyException(
-                    sprintf(
-                        '[%s::%s] Failed to find a foreign key column `%s` in table `%s` or `%s` in table `%s`.',
-                        get_class($this),
-                        __FUNCTION__,
-                        $this->get_foreign_key_name(),
-                        $joined_obj->get_table_name(),
-                        $joined_obj->get_foreign_key_name(),
-                        $this->get_table_name()
-                    )
+            $joined_param = $is_maybe_join ? $params[self::PARAM_MAYBE_JOIN] : $params[self::PARAM_JOIN];
+            if (!is_array($joined_param)) {
+                $joined_param = [$joined_param];
+            }
+            $query = 'SELECT {4} FROM `{1}`';
+            $prepare_join_args = [];
+            $prepare_join_columns = $this->get_column_names_for_query(true);
+            $i = 0;
+            foreach ($joined_param as $joined_classname) {
+                $joined_obj = new $joined_classname();
+                $unqualified_joined_classname = \get_unqualified_class($joined_obj);
+                $query .= $is_maybe_join ? ' LEFT OUTER JOIN ' : ' JOIN ';
+                $prepare_join_args = array_merge($prepare_join_args, [
+                    $joined_obj->get_table_name(), // 5
+                    $joined_obj->get_primary_key_name(), // 6
+                    $joined_obj->get_foreign_key_name() // 7
+                ]);
+                $prepare_join_columns = array_merge(
+                    $prepare_join_columns,
+                    $joined_obj->get_column_names_for_query(true)
                 );
+                if (
+                    $joined_obj->has_column($this->get_foreign_key_name()) &&
+                    // Edge case: this model's foreign key name is the joined object's primary key
+                    $this->get_foreign_key_name() != $joined_obj->get_primary_key_name()
+                ) {
+                    $query .= sprintf('`{%d}` ON `{1}`.`{2}` = `{%d}`.`{3}`', 5 + $i, 5 + $i);
+                } elseif ($this->has_column($joined_obj->get_foreign_key_name())) {
+                    $query .= sprintf('`{%d}` ON `{1}`.`{%d}` = `{%d}`.`{%d}`', 5 + $i, 7 + $i, 5 + $i, 6 + $i);
+                } else {
+                    throw new MissingForeignKeyException(
+                        sprintf(
+                            '[%s::%s] Failed to find a foreign key column `%s` in table `%s` or `%s` in table `%s`.',
+                            get_class($this),
+                            __FUNCTION__,
+                            $this->get_foreign_key_name(),
+                            $joined_obj->get_table_name(),
+                            $joined_obj->get_foreign_key_name(),
+                            $this->get_table_name()
+                        )
+                    );
+                }
+                $i += 3;
             }
             $query .= " WHERE ({$params[self::PARAM_WHERE_CLAUSE]}) ORDER BY {$params[self::PARAM_ORDER_BY]} LIMIT {$params[self::PARAM_START]}, {$params[self::PARAM_LIMIT]}";
             $conn->prepare(
@@ -1080,13 +1128,8 @@ abstract class ActiveRecord
                 $this->get_table_name(), // 1
                 $this->get_primary_key_name(), // 2
                 $this->get_foreign_key_name(), // 3
-                $joined_obj->get_table_name(), // 4
-                $joined_obj->get_primary_key_name(), // 5
-                $joined_obj->get_foreign_key_name(), // 6,
-                implode(
-                    ',',
-                    array_merge($this->get_column_names_for_query(true), $joined_obj->get_column_names_for_query(true))
-                ) // 7
+                implode(', ', $prepare_join_columns), // 4
+                ...$prepare_join_args
             );
         } else {
             $conn->prepare(
@@ -1104,22 +1147,26 @@ abstract class ActiveRecord
                 $results[] = $obj;
 
                 if ($has_join) {
-                    if (!is_null_array($joined_values = $joined_obj->demux_column_names($row))) {
-                        $joined_obj = new $joined_classname($joined_values);
-                        $obj->values[camel_case_to_joined_lower($unqualified_joined_classname)] = $joined_obj;
-                        $joined_obj->values[camel_case_to_joined_lower($unqualified_classname)] = $obj;
-                    } else {
-                        if ($is_join) {
-                            throw new UnfulfilledJoinException(
-                                sprintf(
-                                    '[%s::%s] Failed to fulfil a required join with table `%s`.',
-                                    get_class($this),
-                                    __FUNCTION__,
-                                    $joined_obj->get_table_name()
-                                )
-                            );
+                    foreach ($joined_param as $joined_classname) {
+                        $joined_obj = new $joined_classname();
+                        $unqualified_joined_classname = \get_unqualified_class($joined_obj);
+                        if (!is_null_array($joined_values = $joined_obj->demux_column_names($row))) {
+                            $joined_obj = new $joined_classname($joined_values);
+                            $obj->values[camel_case_to_joined_lower($unqualified_joined_classname)] = $joined_obj;
+                            $joined_obj->values[camel_case_to_joined_lower($unqualified_classname)] = $obj;
+                        } else {
+                            if ($is_join) {
+                                throw new UnfulfilledJoinException(
+                                    sprintf(
+                                        '[%s::%s] Failed to fulfil a required join with table `%s`.',
+                                        get_class($this),
+                                        __FUNCTION__,
+                                        $joined_obj->get_table_name()
+                                    )
+                                );
+                            }
+                            $obj->values[camel_case_to_joined_lower($unqualified_joined_classname)] = null;
                         }
-                        $obj->values[camel_case_to_joined_lower($unqualified_joined_classname)] = null;
                     }
                 }
             }
@@ -1256,26 +1303,34 @@ abstract class ActiveRecord
         }
         $has_join = $is_join || $is_maybe_join;
         if ($has_join) {
-            $joined_classname = $is_maybe_join ? $params[self::PARAM_MAYBE_JOIN] : $params[self::PARAM_JOIN];
-            $joined_obj = new $joined_classname();
-            $query = 'SELECT COUNT(*) FROM `{1}`';
-            $query .= $is_maybe_join ? ' LEFT OUTER JOIN ' : ' JOIN ';
-            if ($joined_obj->has_column($this->get_foreign_key_name())) {
-                $query .= '`{4}` ON `{1}`.`{2}` = `{4}`.`{3}`';
-            } elseif ($this->has_column($joined_obj->get_foreign_key_name())) {
-                $query .= '`{4}` ON `{1}`.`{6}` = `{4}`.`{5}`';
-            } else {
-                throw new MissingForeignKeyException(
-                    sprintf(
-                        '[%s::%s] Failed to find a foreign key column `%s` in table `%s` or `%s` in table `%s`.',
-                        get_class($this),
-                        __FUNCTION__,
-                        $this->get_foreign_key_name(),
-                        $joined_obj->get_table_name(),
-                        $joined_obj->get_foreign_key_name(),
-                        $this->get_table_name()
-                    )
-                );
+            $joined_param = $is_maybe_join ? $params[self::PARAM_MAYBE_JOIN] : $params[self::PARAM_JOIN];
+            if (!is_array($joined_param)) {
+                $joined_param = [$joined_param];
+            }
+            $prepare_join_args = [];
+            $prepare_join_columns = $this->get_column_names_for_query(true);
+            $i = 0;
+            foreach ($joined_param as $joined_classname) {
+                $joined_obj = new $joined_classname();
+                $query = 'SELECT COUNT(*) FROM `{1}`';
+                $query .= $is_maybe_join ? ' LEFT OUTER JOIN ' : ' JOIN ';
+                if ($joined_obj->has_column($this->get_foreign_key_name())) {
+                    $query .= '`{4}` ON `{1}`.`{2}` = `{4}`.`{3}`';
+                } elseif ($this->has_column($joined_obj->get_foreign_key_name())) {
+                    $query .= '`{4}` ON `{1}`.`{6}` = `{4}`.`{5}`';
+                } else {
+                    throw new MissingForeignKeyException(
+                        sprintf(
+                            '[%s::%s] Failed to find a foreign key column `%s` in table `%s` or `%s` in table `%s`.',
+                            get_class($this),
+                            __FUNCTION__,
+                            $this->get_foreign_key_name(),
+                            $joined_obj->get_table_name(),
+                            $joined_obj->get_foreign_key_name(),
+                            $this->get_table_name()
+                        )
+                    );
+                }
             }
             $query .= " WHERE ({$params[self::PARAM_WHERE_CLAUSE]})";
             $conn->prepare(

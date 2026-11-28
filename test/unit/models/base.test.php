@@ -98,7 +98,10 @@ class ActiveRecordTest extends UnitTestBase
         $this->assertEquals(['id', 'name', 'created_at'], $instance->get_column_names());
 
         $instance = new TestWidget();
-        $this->assertEquals(['id', 'test_model_id', 'color', 'created_at'], $instance->get_column_names());
+        $this->assertEquals(
+            ['id', 'test_group_id', 'test_model_id', 'color', 'created_at'],
+            $instance->get_column_names()
+        );
     }
 
     public function test_get_column_names_for_query()
@@ -113,6 +116,7 @@ class ActiveRecordTest extends UnitTestBase
         $this->assertEquals(
             [
                 '`test_widgets`.`id`',
+                '`test_widgets`.`test_group_id`',
                 '`test_widgets`.`test_model_id`',
                 '`test_widgets`.`color`',
                 '`test_widgets`.`created_at`'
@@ -137,6 +141,7 @@ class ActiveRecordTest extends UnitTestBase
         $this->assertEquals(
             [
                 '`test_widgets`.`id` AS `test_widgets:id`',
+                '`test_widgets`.`test_group_id` AS `test_widgets:test_group_id`',
                 '`test_widgets`.`test_model_id` AS `test_widgets:test_model_id`',
                 '`test_widgets`.`color` AS `test_widgets:color`',
                 '`test_widgets`.`created_at` AS `test_widgets:created_at`'
@@ -526,6 +531,18 @@ class ActiveRecordTest extends UnitTestBase
         $widget_factory = new TestWidget();
         $widgets = $widget_factory->find_all([
             'join' => TestModel::class
+        ]);
+        $this->assertTrue(is_array($widgets));
+        foreach ($widgets as $widget) {
+            $this->assertNotNull($widget->test_model);
+        }
+    }
+
+    public function test_find_all_with_join_multiple()
+    {
+        $widget_factory = new TestWidget();
+        $widgets = $widget_factory->find_all([
+            'join?' => [TestModel::class, TestGroup::class]
         ]);
         $this->assertTrue(is_array($widgets));
         foreach ($widgets as $widget) {
