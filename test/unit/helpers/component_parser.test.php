@@ -73,6 +73,7 @@ class ComponentParserTest extends UnitTestBase
     public function setUp(): void
     {
         $this->controller = new TestController();
+        ComponentParser::_reset_children_counter();
     }
 
     public function test_parse_no_components()
@@ -598,15 +599,18 @@ class ComponentParserTest extends UnitTestBase
         $this->assertEquals(
             <<<EOQ
             <div><?php
+            ob_start();
+            ?>
+            <p>Hello</p>
+            <?php
+            \$__children__0 = ob_get_clean();
+            ?><?php
             \$this->render_component([
                 'controller' => 'common',
                 'action' => 'container',
                 'props' => [
-            \t'children' => <<<'EOA'
-            <p>Hello</p>
-
-            EOA
-            ,]
+            \t'children' => \$__children__0,
+            ]
 
             ]);
             ?></div>
@@ -626,16 +630,19 @@ class ComponentParserTest extends UnitTestBase
         $this->assertEquals(
             <<<EOT
             <div><?php
+            ob_start();
+            ?>
+            <p>Hello</p>
+            <?php
+            \$__children__0 = ob_get_clean();
+            ?><?php
             \$this->render_component([
                 'controller' => 'common',
                 'action' => 'container',
                 'props' => [
             \t'foo' => 'bar',
-            \t'children' => <<<'EOA'
-            <p>Hello</p>
-
-            EOA
-            ,]
+            \t'children' => \$__children__0,
+            ]
 
             ]);
             ?></div>
@@ -655,16 +662,19 @@ class ComponentParserTest extends UnitTestBase
         $this->assertEquals(
             <<<EOQ
             <div><?php
+            ob_start();
+            ?>
+            <p>Hello</p>
+            <?php
+            \$__children__0 = ob_get_clean();
+            ?><?php
             \$this->render_component([
                 'controller' => 'common',
                 'action' => 'container',
                 'props' => [
             \t'foo' => 123,
-            \t'children' => <<<'EOA'
-            <p>Hello</p>
-
-            EOA
-            ,]
+            \t'children' => \$__children__0,
+            ]
 
             ]);
             ?></div>
@@ -684,16 +694,19 @@ class ComponentParserTest extends UnitTestBase
         $this->assertEquals(
             <<<EOQ
             <div><?php
+            ob_start();
+            ?>
+            <p>Hello</p>
+            <?php
+            \$__children__0 = ob_get_clean();
+            ?><?php
             \$this->render_component([
                 'controller' => 'common',
                 'action' => 'container',
                 'props' => [
             \t'callback_fn' => function(\$args) { return true; },
-            \t'children' => <<<'EOA'
-            <p>Hello</p>
-
-            EOA
-            ,]
+            \t'children' => \$__children__0,
+            ]
 
             ]);
             ?></div>
@@ -713,6 +726,12 @@ class ComponentParserTest extends UnitTestBase
         $this->assertEquals(
             <<<EOQ
             <div><?php
+            ob_start();
+            ?>
+            <p>Hello</p>
+            <?php
+            \$__children__0 = ob_get_clean();
+            ?><?php
             \$this->render_component([
                 'controller' => 'common',
                 'action' => 'container',
@@ -721,11 +740,8 @@ class ComponentParserTest extends UnitTestBase
                 \$ret = do_something_with(\$args);
                 return \$ret;
             },
-            \t'children' => <<<'EOA'
-            <p>Hello</p>
-
-            EOA
-            ,]
+            \t'children' => \$__children__0,
+            ]
 
             ]);
             ?></div>
@@ -748,18 +764,21 @@ class ComponentParserTest extends UnitTestBase
         $this->assertEquals(
             <<<EOQ
             <div><?php
-            \$this->render_component([
-                'controller' => 'common',
-                'action' => 'container',
-                'props' => [
-            \t'children' => <<<'EOA'
+            ob_start();
+            ?>
 
                 <h2>Hello</h2>
                 <p>Here is some text</p>
 
-
-            EOA
-            ,]
+            <?php
+            \$__children__0 = ob_get_clean();
+            ?><?php
+            \$this->render_component([
+                'controller' => 'common',
+                'action' => 'container',
+                'props' => [
+            \t'children' => \$__children__0,
+            ]
 
             ]);
             ?></div>
@@ -782,20 +801,36 @@ class ComponentParserTest extends UnitTestBase
         $this->assertEquals(
             <<<EOQ
             <div><?php
+            ob_start();
+            ?>
+
+                <?php
+            ob_start();
+            ?>
+            Hello
+            <?php
+            \$__children__0 = ob_get_clean();
+            ?><?php
+            \$this->render_component([
+                'controller' => 'common',
+                'action' => 'header',
+                'props' => [
+            \t'children' => \$__children__0,
+            ]
+
+            ]);
+            ?>
+                <p>Here is some text</p>
+
+            <?php
+            \$__children__1 = ob_get_clean();
+            ?><?php
             \$this->render_component([
                 'controller' => 'common',
                 'action' => 'container',
                 'props' => [
-            \t'children' => <<<'EOA'
-
-                <container-component>
-            Hello
-            </container-component>
-                <p>Here is some text</p>
-
-
-            EOA
-            ,]
+            \t'children' => \$__children__1,
+            ]
 
             ]);
             ?></div>
@@ -819,20 +854,37 @@ class ComponentParserTest extends UnitTestBase
             <<<EOP
             <div>
                 <?php
+            ob_start();
+            ?>
+
+                    <?php
+            ob_start();
+            ?>
+            Hello
+            <?php
+            \$__children__0 = ob_get_clean();
+            ?><?php
+            \$this->render_component([
+                'controller' => 'bar',
+                'action' => 'header',
+                'props' => [
+            \t'font' => 'Roboto',
+            \t'children' => \$__children__0,
+            ]
+
+            ]);
+            ?>
+                    <p>Here is some text</p>
+            <?php
+            \$__children__1 = ob_get_clean();
+            ?><?php
             \$this->render_component([
                 'controller' => 'foo',
                 'action' => 'container',
                 'props' => [
             \t'size' => 123,
-            \t'children' => <<<'EOA'
-
-                    <container-component>
-            Hello
-            </container-component>
-                    <p>Here is some text</p>
-
-            EOA
-            ,]
+            \t'children' => \$__children__1,
+            ]
 
             ]);
             ?>
@@ -859,18 +911,55 @@ class ComponentParserTest extends UnitTestBase
             <<<EOP
             <div>
                 <?php
+            ob_start();
+            ?>
+
+                    <?php
+            ob_start();
+            ?>
+
+                        <?php
+            ob_start();
+            ?>
+            Hello
+            <?php
+            \$__children__0 = ob_get_clean();
+            ?><?php
+            \$this->render_component([
+                'controller' => 'common',
+                'action' => 'baz',
+                'props' => [
+            \t'children' => \$__children__0,
+            ]
+
+            ]);
+            ?>
+                        <p>Bonjour</p>
+                    
+            <?php
+            \$__children__1 = ob_get_clean();
+            ?><?php
+            \$this->render_component([
+                'controller' => 'common',
+                'action' => 'bar',
+                'props' => [
+            \t'children' => \$__children__1,
+            ]
+            
+            ]);
+            ?>
+                    <p>こんにちは</p>
+                
+            <?php
+            \$__children__2 = ob_get_clean();
+            ?><?php
             \$this->render_component([
                 'controller' => 'common',
                 'action' => 'foo',
                 'props' => [
-            \t'children' => <<<'EOA'
-
-                            <p>こんにちは</p>
-                
-
-            EOA
-            ,]
-
+            \t'children' => \$__children__2,
+            ]
+            
             ]);
             ?>
                 <p>Merhaba</p>

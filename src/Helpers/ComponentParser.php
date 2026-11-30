@@ -46,6 +46,8 @@ abstract class ComponentParser
 
     const RESERVED_ATTRIBUTE_NAMES = ['action', 'name', 'type'];
 
+    static $children_block_id = 0;
+
     public static function parse_contents(
         Controller $controller,
         string $contents,
@@ -273,9 +275,12 @@ abstract class ComponentParser
                                         if (Config::get('RENDER_DEBUG')) {
                                             $ret .= h($component_code);
                                         }
+                                        // Append children for evaluation
+                                        [$children_var, $children_code] = self::render_children($children);
+                                        $ret .= $children_code;
                                         $attributes[self::ATTRIBUTE_NAME_CHILDREN] = [
-                                            'type' => self::ATTRIBUTE_TYPE_STRING,
-                                            'value' => $controller->render_children($children)
+                                            'type' => self::ATTRIBUTE_TYPE_EXPRESSION,
+                                            'value' => "\${$children_var}"
                                         ];
                                         // Append parsed component
                                         $ret .= self::render_component($component_name, $attributes);
@@ -448,5 +453,34 @@ abstract class ComponentParser
             $action,
             self::print_attributes($attributes)
         );
+    }
+
+    public static function render_children(string $children): array
+    {
+        $var_name = '__children__' . self::$children_block_id;
+
+        $ret = [
+            $var_name,
+            sprintf(
+                <<<EOT
+                <?php
+                ob_start();
+                ?>
+                {$children}
+                <?php
+                \${$var_name} = ob_get_clean();
+                ?>
+                EOT
+            )
+        ];
+
+        self::$children_block_id += 1;
+
+        return $ret;
+    }
+
+    public static function _reset_children_counter(): void
+    {
+        self::$children_block_id = 0;
     }
 }
