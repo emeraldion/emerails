@@ -461,17 +461,15 @@ abstract class ComponentParser
 
         $ret = [
             $var_name,
-            sprintf(
-                <<<EOT
-                <?php
-                ob_start();
-                ?>
-                {$children}
-                <?php
-                \${$var_name} = ob_get_clean();
-                ?>
-                EOT
-            )
+            <<<EOT
+            <?php
+            ob_start();
+            ?>
+            {$children}
+            <?php
+            \${$var_name} = ob_get_clean();
+            ?>
+            EOT
         ];
 
         self::$children_block_id += 1;
