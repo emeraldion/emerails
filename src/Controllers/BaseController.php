@@ -119,6 +119,12 @@ class BaseController implements Controller
     private static $controller_stack = [];
 
     /**
+     * @attr partial_stack
+     * @short Stack of variables for partials
+     */
+    private $partial_stack = [];
+
+    /**
      * @attr parameters
      * @short Hub for accepted request parameters
      * @details All parameters declared with <tt>accept_parameter</tt> will be hoisted as properties of this object, e.g.
@@ -1565,8 +1571,10 @@ class BaseController implements Controller
 
                 // Connect main object
                 if (isset($params['object'])) {
+                    $this->partial_stack[$partial] = $params['object'];
                     eval("\${$partial} = \$params['object'];");
                 } elseif (isset($this->$partial)) {
+                    $this->partial_stack[$partial] = $this->$partial;
                     eval("\${$partial} = \$this->{$partial};");
                 }
             }
@@ -1604,6 +1612,11 @@ class BaseController implements Controller
             $contents = $this->parse_part_contents($contents);
 
             $ret = eval($contents);
+
+            // Unset partial variables
+            foreach ($this->partial_stack as $name => $_value) {
+                unset($this->partial_stack[$name]);
+            }
         } catch (\Throwable $t) {
             if (Config::get('DEV_MODE')) {
                 $ret = block_tag(
@@ -1692,6 +1705,11 @@ class BaseController implements Controller
     public function render_children(?string $children): ?string
     {
         $ret = null;
+
+        // Hoist partial variables in the scope
+        foreach ($this->partial_stack as $name => $value) {
+            eval("\${$name} = \$this->partial_stack['$name'];");
+        }
 
         // Start output buffering
         ob_start();
