@@ -633,8 +633,9 @@ abstract class ActiveRecord
                     $query .= sprintf('`{%d}` ON `{2}`.`{4}` = `{%d}`.`{3}`', 10 + $i, 10 + $i);
                 } elseif ($peer->has_column($joined_obj->get_foreign_key_name())) {
                     $query .= sprintf('`{%d}` ON `{2}`.`{%d}` = `{%d}`.`{%d}`', 10 + $i, 12 + $i, 10 + $i, 11 + $i);
+                } elseif ($r->has_column($joined_obj->get_foreign_key_name())) {
+                    $query .= sprintf('`{%d}` ON `{1}`.`{%d}` = `{%d}`.`{%d}`', 10 + $i, 12 + $i, 10 + $i, 11 + $i);
                 }
-                $i += 3;
             }
         }
         // These must be at the end of the list
@@ -898,6 +899,8 @@ abstract class ActiveRecord
                     $query .= sprintf('`{%d}` ON `{2}`.`{4}` = `{%d}`.`{3}`', 9 + $i, 9 + $i);
                 } elseif ($peer->has_column($joined_obj->get_foreign_key_name())) {
                     $query .= sprintf('`{%d}` ON `{2}`.`{%d}` = `{%d}`.`{%d}`', 9 + $i, 11 + $i, 9 + $i, 10 + $i);
+                } elseif ($r->has_column($joined_obj->get_foreign_key_name())) {
+                    $query .= sprintf('`{%d}` ON `{1}`.`{%d}` = `{%d}`.`{%d}`', 9 + $i, 11 + $i, 9 + $i, 10 + $i);
                 }
                 $prepare_join_args = array_merge($prepare_join_args, [
                     $joined_obj->get_table_name(),
